@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CaptionAI — AI Image Caption Generator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --surface2: #1a1a24;
+      --border: #2a2a3a;
+      --accent: #7c6ef7;
+      --accent-glow: rgba(124, 110, 247, 0.2);
+      --text: #e8e8f0;
+      --muted: #888899;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    .logo {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #7c6ef7, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 0.4rem;
+    }
+
+    .tagline { color: var(--muted); font-size: 0.95rem; }
+
+    .card {
+      width: 100%;
+      max-width: 580px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* Style Selector */
+    .style-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+    }
+
+    .style-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.6rem 0.3rem;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.25rem;
+      font-size: 0.72rem;
+      transition: all 0.2s;
+    }
+
+    .style-btn:hover { border-color: var(--accent); color: var(--text); }
+    .style-btn.active { background: var(--accent-glow); border-color: var(--accent); color: var(--accent); }
+    .style-btn span:first-child { font-size: 1.1rem; }
+
+    /* Upload Zone */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .upload-zone:hover { border-color: var(--accent); background: var(--accent-glow); }
+    .upload-zone.dragging { border-color: var(--accent); background: var(--accent-glow); }
+
+    .upload-prompt {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    .upload-icon { font-size: 2.5rem; margin-bottom: 0.5rem; }
+    .upload-text { font-size: 0.95rem; font-weight: 500; }
+    .upload-sub { color: var(--muted); font-size: 0.82rem; }
+
+    .preview-wrap { width: 100%; position: relative; }
+    .preview-img { width: 100%; height: 200px; object-fit: cover; border-radius: 14px; display: block; }
+
+    .remove-btn {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+      background: rgba(0,0,0,0.7);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .remove-btn:hover { background: #ef4444; border-color: #ef4444; }
+
+    /* Generate Button */
+    .generate-btn {
+      background: var(--accent);
+      border: none;
+      border-radius: 12px;
+      padding: 0.9rem;
+      color: white;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .generate-btn:hover:not(:disabled) {
+      background: #6a5ce8;
+      box-shadow: 0 0 24px var(--accent-glow);
+      transform: translateY(-1px);
+    }
+
+    .generate-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Caption Output */
+    .caption-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      animation: fadeIn 0.3s ease;
+      display: none;
+    }
+
+    .caption-box.show { display: block; }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    .caption-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.75rem;
+    }
+
+    .caption-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .copy-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.3rem 0.7rem;
+      color: var(--muted);
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .caption-text { color: var(--text); line-height: 1.65; font-size: 0.95rem; }
+
+    .error-box {
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.3);
+      border-radius: 10px;
+      padding: 0.8rem 1rem;
+      color: #fca5a5;
+      font-size: 0.875rem;
+      display: none;
+    }
+
+    .error-box.show { display: block; }
+
+    footer {
+      margin-top: 2rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-align: center;
+    }
+
+    footer a { color: var(--accent); text-decoration: none; }
+
+    @media (max-width: 480px) {
+      .style-grid { grid-template-columns: repeat(2, 1fr); }
+      .card { padding: 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">👁 CaptionAI</div>
+    <p class="tagline">Drop an image. Get the perfect caption.</p>
+  </header>
+
+  <div class="card">
+    <!-- Style Selector -->
+    <div class="style-grid">
+      <button class="style-btn active" data-style="descriptive">
+        <span>🔍</span><span>Descriptive</span>
+      </button>
+      <button class="style-btn" data-style="social">
+        <span>📱</span><span>Social Media</span>
+      </button>
+      <button class="style-btn" data-style="professional">
+        <span>💼</span><span>Professional</span>
+      </button>
+      <button class="style-btn" data-style="creative">
+        <span>✨</span><span>Creative</span>
+      </button>
+    </div>
+
+    <!-- Upload Zone -->
+    <div class="upload-zone" id="uploadZone">
+      <div class="upload-prompt" id="uploadPrompt">
+        <div class="upload-icon">🖼</div>
+        <p class="upload-text">Drag & drop your image here</p>
+        <p class="upload-sub">or click to browse · PNG, JPG, WEBP up to 10MB</p>
+      </div>
+      <div class="preview-wrap" id="previewWrap" style="display:none;">
+        <img id="previewImg" class="preview-img" src="" alt="Preview" />
+        <button class="remove-btn" id="removeBtn">✕</button>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" style="display:none;" />
+
+    <!-- Generate -->
+    <button class="generate-btn" id="generateBtn" disabled>
+      <span>⚡</span> Generate Caption
+    </button>
+
+    <!-- Error -->
+    <div class="error-box" id="errorBox"></div>
+
+    <!-- Output -->
+    <div class="caption-box" id="captionBox">
+      <div class="caption-header">
+        <span class="caption-label">Generated Caption</span>
+        <button class="copy-btn" id="copyBtn">📋 Copy</button>
+      </div>
+      <p class="caption-text" id="captionText"></p>
+    </div>
+  </div>
+
+  <footer>
+    Built with Groq + Llama Vision · by <a href="https://github.com/Fahad-3492" target="_blank">Fahad Ahmad</a>
+  </footer>
+
+  <script>
+    const uploadZone = document.getElementById('uploadZone');
+    const uploadPrompt = document.getElementById('uploadPrompt');
+    const previewWrap = document.getElementById('previewWrap');
+    const previewImg = document.getElementById('previewImg');
+    const removeBtn = document.getElementById('removeBtn');
+    const fileInput = document.getElementById('fileInput');
+    const generateBtn = document.getElementById('generateBtn');
+    const captionBox = document.getElementById('captionBox');
+    const captionText = document.getElementById('captionText');
+    const copyBtn = document.getElementById('copyBtn');
+    const errorBox = document.getElementById('errorBox');
+
+    let selectedFile = null;
+    let selectedStyle = 'descriptive';
+
+    // Style selector
+    document.querySelectorAll('.style-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.style-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedStyle = btn.dataset.style;
+      });
+    });
+
+    // Click to upload
+    uploadZone.addEventListener('click', (e) => {
+      if (!previewWrap.style.display || previewWrap.style.display === 'none') {
+        fileInput.click();
+      }
+    });
+
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+    // Drag & drop
+    uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragging'); });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragging'));
+    uploadZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove('dragging');
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showError('Please upload a valid image file.');
+        return;
+      }
+      selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        uploadPrompt.style.display = 'none';
+        previewWrap.style.display = 'block';
+        generateBtn.disabled = false;
+        hideError();
+        captionBox.classList.remove('show');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    removeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectedFile = null;
+      previewImg.src = '';
+      uploadPrompt.style.display = 'flex';
+      previewWrap.style.display = 'none';
+      generateBtn.disabled = true;
+      captionBox.classList.remove('show');
+      fileInput.value = '';
+    });
+
+    // Generate
+    generateBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+
+      generateBtn.disabled = true;
+      generateBtn.innerHTML = '<span class="spinner"></span> Analyzing image...';
+      hideError();
+      captionBox.classList.remove('show');
+
+      try {
+        const formData = new FormData();
+        formData.append('image', selectedFile);
+        formData.append('style', selectedStyle);
+
+        const res = await fetch('/caption', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error || 'Something went wrong');
+
+        captionText.textContent = data.caption;
+        captionBox.classList.add('show');
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        generateBtn.disabled = false;
+        generateBtn.innerHTML = '<span>⚡</span> Generate Caption';
+      }
+    });
+
+    // Copy
+    copyBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText(captionText.textContent);
+      copyBtn.textContent = '✅ Copied!';
+      setTimeout(() => copyBtn.textContent = '📋 Copy', 2000);
+    });
+
+    function showError(msg) { errorBox.textContent = msg; errorBox.classList.add('show'); }
+    function hideError() { errorBox.classList.remove('show'); }
+  </script>
+
+</body>
+</html>
